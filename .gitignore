@@ -1,0 +1,10 @@
+# Pythonのキャッシュフォルダを除外
+__pycache__/
+*.pyc
+
+# Macのシステム一時ファイルを除外
+.DS_Store
+
+# 実験用のダミーフォルダを除外（前回の仕分けツール用と、今回のログツール用）
+organizer_demo/
+log_dir/
