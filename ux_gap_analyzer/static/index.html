@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UXギャップ・アナライザー</title>
+<style>
+  :root { --ink:#1d2330; --sub:#5b6475; --line:#dde1e8; --bg:#f6f7f9; --accent:#2f5bea; --red:#c8382c; --amber:#b7791f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color:var(--ink); background:var(--bg); line-height:1.6; }
+  header { padding:20px 32px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--sub); font-size:13px; }
+  main { max-width:1080px; margin:0 auto; padding:24px 32px 64px; }
+  .steps { display:flex; gap:8px; margin-bottom:20px; }
+  .steps button { flex:1; padding:12px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; font-size:14px; color:var(--sub); text-align:left; }
+  .steps button.active { border-color:var(--accent); color:var(--ink); box-shadow:inset 0 -3px 0 var(--accent); }
+  .steps b { display:block; font-size:12px; color:var(--accent); }
+  section.panel { display:none; background:#fff; border:1px solid var(--line); border-radius:10px; padding:24px; }
+  section.panel.active { display:block; }
+  label { display:block; font-weight:600; font-size:14px; margin:16px 0 4px; }
+  .hint { font-weight:400; color:var(--sub); font-size:12px; margin-left:6px; }
+  input, textarea, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:14px; }
+  textarea { min-height:90px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .btn { margin-top:20px; padding:10px 20px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-size:14px; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  .msg { margin-top:12px; font-size:13px; }
+  .msg.err { color:var(--red); }
+  .notice { background:#eef2fd; border-radius:6px; padding:10px 14px; font-size:13px; color:#2a3a6a; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin:8px 0 16px; }
+  th, td { border-bottom:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; }
+  th { color:var(--sub); font-weight:600; background:#fafbfc; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef0f4; }
+  .tag.high { background:#fde8e6; color:var(--red); }
+  .tag.medium { background:#fdf3e1; color:var(--amber); }
+  .hyp { border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:12px; }
+  .hyp h4 { margin:0 0 6px; font-size:15px; }
+  .zero { color:var(--red); font-weight:700; }
+  h3 { margin:28px 0 8px; font-size:16px; }
+  #planSelect { margin-bottom:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>UXギャップ・アナライザー</h1>
+  <p>企画の「狙い」と公開された「反響」のズレから、分析チームが検証すべき仮説を作ります。社内の機密データは扱いません。</p>
+</header>
+<main>
+  <div class="steps">
+    <button data-step="1" class="active"><b>フェーズ1：開催前</b>企画の狙いを登録</button>
+    <button data-step="2"><b>フェーズ2：開催後</b>公開反響を入力</button>
+    <button data-step="3"><b>フェーズ3</b>仮説と検証指示書</button>
+  </div>
+
+  <!-- フェーズ1 -->
+  <section class="panel active" id="step1">
+    <div class="notice">開催開始日時を過ぎると、狙いは編集できなくなります（後出しジャンケン防止）。売上目標などの数値・機密情報は入れないでください。</div>
+    <div class="row">
+      <div><label>イベント名</label><input id="eventName" placeholder="例：夏の大型コラボイベント"></div>
+      <div><label>開催開始日時</label><input id="eventStart" type="datetime-local"></div>
+    </div>
+    <label>想定ターゲット<span class="hint">定性で</span></label>
+    <input id="targetUsers" placeholder="例：休眠復帰ユーザーとライト層">
+    <label>企画の狙い<span class="hint">1行に1つ</span></label>
+    <textarea id="objectives" placeholder="例：復帰ユーザーに新キャラの魅力を体験してもらう"></textarea>
+    <label>ユーザーに期待する行動<span class="hint">1行に1つ</span></label>
+    <textarea id="expectedBehaviors" placeholder="例：ログイン後すぐにイベントTOPへ遷移し、ストーリー1話を読む"></textarea>
+    <label>一番の売り<span class="hint">1行に1つ。「名前: 呼び方1, 呼び方2」で書くと沈黙検知が正確になります</span></label>
+    <textarea id="sellingPoints" placeholder="例：協力レイド: レイド, 共闘, マルチ"></textarea>
+    <button class="btn" id="savePlan">狙いを登録する</button>
+    <div class="msg" id="planMsg"></div>
+  </section>
+
+  <!-- フェーズ2 -->
+  <section class="panel" id="step2">
+    <label>対象の企画</label>
+    <select id="planSelect"></select>
+    <div id="planInfo" class="notice" style="display:none"></div>
+    <label>公式告知文<span class="hint">一般公開済みのもの</span></label>
+    <textarea id="announcement"></textarea>
+    <label>SNS・レビューの投稿<span class="hint">1行に1投稿。@IDやURLは送信前に自動で伏せ字になります</span></label>
+    <textarea id="posts" style="min-height:220px"></textarea>
+    <button class="btn" id="runAnalysis">AIでギャップ分析する</button>
+    <div class="msg" id="analysisMsg"></div>
+  </section>
+
+  <!-- フェーズ3 -->
+  <section class="panel" id="step3">
+    <div id="result"><p class="hint">まだ分析結果がありません。</p></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const lines = (id) => $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PRI = {high:"高", medium:"中", low:"低"};
+
+function showStep(n) {
+  document.querySelectorAll(".steps button").forEach(b => b.classList.toggle("active", b.dataset.step == n));
+  document.querySelectorAll("section.panel").forEach(p => p.classList.toggle("active", p.id == "step" + n));
+  if (n == 2) loadPlans();
+}
+document.querySelectorAll(".steps button").forEach(b => b.onclick = () => showStep(b.dataset.step));
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: {"Content-Type": "application/json"}, ...opts });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail));
+  return body;
+}
+
+// ---- フェーズ1 ----
+$("savePlan").onclick = async () => {
+  const msg = $("planMsg"); msg.className = "msg"; msg.textContent = "";
+  const sellingPoints = lines("sellingPoints").map(l => {
+    const [name, kw = ""] = l.split(/[:：]/);
+    return { name: name.trim(), keywords: kw.split(/[,、，]/).map(s => s.trim()).filter(Boolean) };
+  });
+  if (!$("eventStart").value) { msg.className = "msg err"; msg.textContent = "開催開始日時を入れてください"; return; }
+  try {
+    const plan = await api("/api/plans", { method: "POST", body: JSON.stringify({
+      event_name: $("eventName").value,
+      event_start: new Date($("eventStart").value).toISOString(),
+      target_users: $("targetUsers").value,
+      objectives: lines("objectives"),
+      expected_behaviors: lines("expectedBehaviors"),
+      selling_points: sellingPoints,
+    })});
+    msg.textContent = `登録しました（ID: ${plan.id} / ハッシュ: ${plan.content_hash.slice(0,12)}…）。開催後にフェーズ2で反響を入力してください。`;
+  } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+};
+
+// ---- フェーズ2 ----
+let plans = [];
+async function loadPlans() {
+  plans = await api("/api/plans");
+  $("planSelect").innerHTML = plans.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.event_name)}（${p.locked ? "開催済み・狙い固定" : "開催前"}）</option>`).join("")
+    || "<option value=''>企画がまだありません</option>";
+  renderPlanInfo();
+}
+function renderPlanInfo() {
+  const p = plans.find(x => x.id === $("planSelect").value);
+  if (!p) { $("planInfo").style.display = "none"; return; }
+  $("planInfo").style.display = "block";
+  $("planInfo").innerHTML = `<b>狙い：</b>${p.objectives.map(esc).join(" / ")}<br><b>一番の売り：</b>${p.selling_points.map(s => esc(s.name)).join(" / ") || "なし"}`;
+}
+$("planSelect").onchange = renderPlanInfo;
+
+$("runAnalysis").onclick = async () => {
+  const id = $("planSelect").value, msg = $("analysisMsg"), btn = $("runAnalysis");
+  msg.className = "msg"; msg.textContent = "分析中…（1〜2分かかることがあります）"; btn.disabled = true;
+  try {
+    const rec = await api(`/api/plans/${id}/analyze`, { method: "POST", body: JSON.stringify({
+      announcement_text: $("announcement").value, posts: lines("posts") })});
+    msg.textContent = "";
+    renderResult(id, rec);
+    showStep(3);
+  } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+};
+
+// ---- フェーズ3 ----
+function renderResult(planId, rec) {
+  const r = rec.result;
+  const hyps = [...r.hypotheses].sort((a, b) => ["high","medium","low"].indexOf(a.priority) - ["high","medium","low"].indexOf(b.priority));
+  $("result").innerHTML = `
+    <p class="hint">投稿 ${rec.post_count} 件を分析（伏せ字 ${rec.masked_count} 箇所）</p>
+    <p>${esc(r.summary)}</p>
+    <a class="btn ghost" href="/api/plans/${esc(planId)}/report.md" download="検証指示書.md" style="display:inline-block;text-decoration:none">検証指示書（Markdown）をダウンロード</a>
+
+    <h3>検証すべき仮説と確認指標</h3>
+    ${hyps.map(h => `<div class="hyp">
+      <h4>${esc(h.id)}. ${esc(h.statement)}</h4>
+      <span class="tag ${h.priority}">優先度 ${PRI[h.priority]}</span> <span class="tag">${esc(h.source)}</span>
+      <p style="font-size:13px">${esc(h.rationale)}</p>
+      <table><tr><th>指標</th><th>定義</th><th>切り口</th><th>仮説が正しければ</th></tr>
+      ${h.metrics.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.definition)}</td><td>${esc(m.data_cut)}</td><td>${esc(m.expected_if_true)}</td></tr>`).join("")}
+      </table>
+      <div class="hint">クエリの骨子：${esc(h.query_outline)}</div>
+    </div>`).join("")}
+
+    <h3>沈黙の検知</h3>
+    <table><tr><th>一番の売り</th><th>言及数</th><th>判定</th><th>理由</th></tr>
+    ${r.silences.map(s => `<tr><td>${esc(s.selling_point)}</td><td class="${s.mention_count === 0 ? "zero" : ""}">${s.mention_count}</td><td>${esc(s.verdict)}</td><td>${esc(s.reasoning)}</td></tr>`).join("")}
+    </table>
+
+    <h3>狙い vs 現実のギャップ</h3>
+    <table><tr><th>重要度</th><th>期待</th><th>実際</th><th>ズレ</th></tr>
+    ${r.gaps.map(g => `<tr><td><span class="tag ${g.severity}">${PRI[g.severity]}</span></td><td>${esc(g.expected)}</td><td>${esc(g.observed)}</td><td>${esc(g.gap_description)}</td></tr>`).join("")}
+    </table>
+
+    <h3>投稿の翻訳（感情 → 課題）</h3>
+    <table><tr><th>感情</th><th>分類</th><th>対象</th><th>課題</th><th>投稿</th></tr>
+    ${r.translations.map(t => `<tr><td>${esc(t.sentiment)}</td><td>${esc(t.issue_category)}</td><td>${esc(t.affected_feature)}</td><td>${esc(t.translated_issue)}</td><td>${esc(t.post_excerpt)}</td></tr>`).join("")}
+    </table>
+
+    <h3>解釈上の注意</h3>
+    <ul>${r.caveats.map(c => `<li>${esc(c)}</li>`).join("")}</ul>`;
+}
+</script>
+</body>
+</html>
